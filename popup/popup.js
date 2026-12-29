@@ -7,9 +7,16 @@
   var selected = ['banned', 'sensitive', 'extreme'];
   var wordsCache = null;
   var matcherCache = null;
+  var lastReport = null;
 
   function $(id) { return document.getElementById(id); }
   function t(key, params) { return XWordI18n.t(lang, key, params); }
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (typeof text !== 'undefined' && text !== null) node.textContent = String(text);
+    return node;
+  }
   function send(msg) {
     return new Promise(function (resolve) {
       try { chrome.runtime.sendMessage(msg, resolve); }
@@ -29,6 +36,19 @@
     $('syncBtn').textContent = t('syncNow');
     $('tabPage').textContent = t('pageCheck');
     $('tabText').textContent = t('textCheck');
+    $('bannerSyncBtn').textContent = t('bannerAction');
+  }
+
+  function renderBanner() {
+    var banner = $('firstRunBanner');
+    var last = state && state.lastSync;
+    var counts = (state && state.counts) || {};
+    var count = counts.total || Object.keys(counts).reduce(function (sum, k) { return sum + (Number(counts[k]) || 0); }, 0);
+    var msg = '';
+    if (!last || !last.at) msg = t('firstRunHint', { count: count });
+    else if (!last.okCount) msg = t('syncRetryHint', { count: count });
+    banner.hidden = !msg;
+    if (msg) $('bannerText').textContent = msg;
   }
 
   function renderLibraries() {
@@ -62,6 +82,32 @@
       label.appendChild(count);
       list.appendChild(label);
     });
+  }
+
+  function copyText(text, btn) {
+    var done = function () {
+      if (!btn) return;
+      var old = btn.textContent;
+      btn.textContent = t('copied');
+      setTimeout(function () { btn.textContent = old; }, 1200);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text, done); });
+    } else {
+      fallbackCopy(text, done);
+    }
+  }
+
+  function fallbackCopy(text, done) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) { /* ignore */ }
+    document.body.removeChild(ta);
+    done();
   }
 
   function setStatus(message, kind) {
@@ -117,6 +163,21 @@
           sn.textContent = item.snippets[0];
           card.appendChild(sn);
         }
+        var sugg = XWordSources.suggestReplacement(
+          item.word, lib.id,
+          state && state.customReplacements,
+          state && state.replacements
+        );
+        var sBox = el('div', 'suggestion' + (sugg.source === 'fallback' ? ' fallback' : ''));
+        sBox.appendChild(el('span', 'suggestion-label', t('suggestion') + ':'));
+        sBox.appendChild(el('span', 'suggestion-text', sugg.suggestion));
+        var copy = document.createElement('button');
+        copy.type = 'button';
+        copy.className = 'copy-chip';
+        copy.textContent = t('copy');
+        copy.addEventListener('click', function () { copyText(sugg.suggestion, copy); });
+        sBox.appendChild(copy);
+        card.appendChild(sBox);
         section.appendChild(card);
       });
       container.appendChild(section);
@@ -149,6 +210,7 @@
       applyI18n();
       renderLibraries();
       renderSyncStatus();
+      renderBanner();
     });
   }
 
@@ -157,7 +219,7 @@
     return send({ type: 'GET_WORDS', libraries: selected }).then(function (words) {
       if (words.error) throw new Error(words.error);
       wordsCache = words;
-      matcherCache = XWordMatcher.buildIndex(words);
+      matcherCache = XWordMatcher.buildIndex(words, { allowlist: (state && state.allowlist) || [] });
       return matcherCache;
     });
   }
@@ -184,29 +246,33 @@
         btn.disabled = false;
         return;
       }
+      var doHighlight = !!$('highlightCheck').checked;
       return send({
         type: 'SCAN_PAGE',
         tabId: tab.id,
-        payload: { libraries: selected, lang: lang }
+        payload: { libraries: selected, lang: lang, highlight: doHighlight, showPanel: false }
       }).then(function (res) {
         btn.disabled = false;
         if (res && res.ok) {
           var total = res.stats ? res.stats.total : 0;
           var unique = renderGrouped($('results'), res.grouped, total);
+          lastReport = res.grouped;
           $('resultMeta').textContent = total ? t('hitsSummary', { total: total, words: unique }) : '';
           var msg = t('pageScanned');
+          if (state && state.allowlist && state.allowlist.length) msg += ' · ' + t('allowlistNote');
           if (res.stats && res.stats.truncated) msg += ' · ' + t('truncated', { limit: res.stats.scannedChars });
-          if (total > 0 && !res.highlighted) setStatus(msg + ' · ' + t('highlightFailed'), 'warn');
+          if (doHighlight && total > 0 && !res.highlighted) setStatus(msg + ' · ' + t('highlightFailed'), 'warn');
           else setStatus(msg, '');
         } else {
-          setStatus(t('restrictedPage') + (res && res.error ? ' (' + res.error + ')' : ''), 'error');
+          var baseMsg = res && res.restricted ? t('restrictedPage') : t('scanFailed');
+          setStatus(baseMsg + (res && res.error ? ' (' + res.error + ')' : ''), 'error');
           renderGrouped($('results'), {}, 0);
           $('resultMeta').textContent = '';
         }
       });
     }).catch(function (e) {
       btn.disabled = false;
-      setStatus(t('restrictedPage') + ' (' + e.message + ')', 'error');
+      setStatus(t('scanFailed') + ' (' + (e && e.message ? e.message : String(e)) + ')', 'error');
     });
   }
 
@@ -220,6 +286,7 @@
       var matches = XWordMatcher.scan(text, matcher);
       var grouped = XWordMatcher.summarize(text, matches);
       var unique = renderGrouped($('textResults'), grouped, matches.length);
+      lastReport = grouped;
       $('textResultMeta').textContent = matches.length
         ? t('hitsSummary', { total: matches.length, words: unique })
         : '';
@@ -233,33 +300,56 @@
     $('tabText').classList.toggle('active', name === 'text');
   }
 
+  function runSync() {
+    var btn = $('syncBtn');
+    var bannerBtn = $('bannerSyncBtn');
+    btn.disabled = true;
+    bannerBtn.disabled = true;
+    btn.textContent = t('syncing');
+    if (!$('firstRunBanner').hidden) $('bannerText').textContent = t('syncing');
+    send({ type: 'SYNC_SOURCES' }).then(function (res) {
+      btn.disabled = false;
+      bannerBtn.disabled = false;
+      btn.textContent = t('syncNow');
+      wordsCache = null;
+      matcherCache = null;
+      if (res.error || (res.failCount && !res.okCount)) {
+        setStatus(t('syncFailed'), 'error');
+      } else {
+        setStatus(t('synced'), '');
+      }
+      return refreshState();
+    }).catch(function () {
+      btn.disabled = false;
+      bannerBtn.disabled = false;
+      btn.textContent = t('syncNow');
+      setStatus(t('syncFailed'), 'error');
+      renderBanner();
+    });
+  }
+
   function bindEvents() {
     $('scanBtn').addEventListener('click', runPageScan);
     $('textScanBtn').addEventListener('click', runTextScan);
     $('tabPage').addEventListener('click', function () { switchTab('page'); });
     $('tabText').addEventListener('click', function () { switchTab('text'); });
     $('optionsBtn').addEventListener('click', function () { send({ type: 'OPEN_OPTIONS' }); });
-    $('syncBtn').addEventListener('click', function () {
-      var btn = $('syncBtn');
-      btn.disabled = true;
-      btn.textContent = t('syncing');
-      send({ type: 'SYNC_SOURCES' }).then(function (res) {
-        btn.disabled = false;
-        btn.textContent = t('syncNow');
-        wordsCache = null;
-        matcherCache = null;
-        if (res.error || (res.failCount && !res.okCount)) {
-          setStatus(t('syncFailed'), 'error');
-        } else {
-          setStatus(t('synced'), '');
-        }
-        return refreshState();
-      }).catch(function () {
-        btn.disabled = false;
-        btn.textContent = t('syncNow');
-        setStatus(t('syncFailed'), 'error');
+    $('copyReportBtn').addEventListener('click', function (e) {
+      if (!lastReport) return;
+      var lines = ['XWordRadar ' + t('results')];
+      XWordSources.LIBRARIES.forEach(function (lib) {
+        var g = lastReport[lib.id];
+        if (!g || !g.words.length) return;
+        lines.push('[' + (lang === 'zh' ? lib.zh : lib.en) + '] ' + t('occurrences', { count: g.total }));
+        g.words.forEach(function (item) {
+          var s = XWordSources.suggestReplacement(item.word, lib.id, state && state.customReplacements, state && state.replacements);
+          lines.push('  ' + item.word + ' ×' + item.count + ' (' + item.category + ') -> ' + t('suggestion') + ': ' + s.suggestion);
+        });
       });
+      copyText(lines.join('\n'), e.target);
     });
+    $('syncBtn').addEventListener('click', runSync);
+    $('bannerSyncBtn').addEventListener('click', runSync);
   }
 
   bindEvents();

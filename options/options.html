@@ -10,7 +10,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <div class="brand-icon" aria-hidden="true"><span></span></div>
+        <img class="brand-icon" src="../icons/icon48.png" alt="">
         <div>
           <h1>XWordRadar</h1>
           <p data-i18n="tagline">违禁词 · 敏感词 · 极限词 本地检测</p>
@@ -66,10 +66,29 @@
 
     <section class="card">
       <div class="card-head">
+        <h2>建议替换词 / Replacement Suggestions</h2>
+        <span class="hint" id="replacementMeta"></span>
+      </div>
+      <p class="hint block">内置来自公开合规指南的常用替换建议；可在此补充或修改自定义映射，检测结果中将优先展示自定义建议。</p>
+      <div class="controls">
+        <input id="repWord" type="text" placeholder="命中词 / Flagged term">
+        <input id="repValue" type="text" placeholder="建议替换词 / Suggested replacement">
+        <button id="addRepBtn" class="btn primary" type="button">添加 / 保存</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>命中词 / Term</th><th>建议替换 / Suggestion</th><th></th></tr></thead>
+          <tbody id="replacementRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
         <h2>在线词源 / Online Sources</h2>
         <button id="syncBtn" class="btn primary" type="button" data-i18n="syncNow">在线更新词库</button>
       </div>
-      <p class="hint block">插件安装时已内置基于 2026 年公开法规、监管提示与开源词库整理的本地词表；点击下方按钮可从以下公开地址拉取最新词表，并按词库分别存入浏览器 IndexedDB。也可添加自定义 txt / csv / json 词表地址。</p>
+      <p class="hint block">插件安装/启动时会自动从以下公开地址同步最新词表（含 6W+ 级字典的安全合规子集），按词库分别存入浏览器 IndexedDB；首次同步需要联网并可能耗时数秒。也可点击「在线更新词库」手动刷新，或添加自定义 txt / csv / json 词表地址。</p>
       <div id="syncLog" class="sync-log" hidden></div>
       <div class="table-wrap">
         <table>

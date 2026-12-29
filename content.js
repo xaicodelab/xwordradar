@@ -226,10 +226,11 @@
   }
 
   function handleScan(payload) {
-    clearHighlights();
+    var doHighlight = payload.highlight !== false;
+    if (doHighlight) clearHighlights();
     currentLang = payload.lang === 'zh' ? 'zh' : 'en';
     var wordsByLib = payload.wordsByLib || {};
-    var automaton = window.XWordMatcher.buildIndex(wordsByLib);
+    var automaton = window.XWordMatcher.buildIndex(wordsByLib, { allowlist: payload.allowlist || [] });
     var summary = { banned: { total: 0, words: [] }, sensitive: { total: 0, words: [] }, extreme: { total: 0, words: [] } };
     var stats = { scannedChars: 0, truncated: false, total: 0, marks: 0 };
 
@@ -257,20 +258,22 @@
         stats.scannedChars += text.length;
         continue;
       }
-      var frag = document.createDocumentFragment();
+      var frag = doHighlight ? document.createDocumentFragment() : null;
       var cursor = 0;
       for (var j = 0; j < matches.length; j++) {
         var m = matches[j];
-        if (m.start > cursor) frag.appendChild(document.createTextNode(text.slice(cursor, m.start)));
-        var mark = document.createElement('mark');
-        mark.className = 'xwr-mark xwr-mark--' + m.library;
-        mark.setAttribute('data-xwr-word', m.word);
-        mark.setAttribute('data-xwr-lib', m.library);
-        var libMeta = window.XWordSources && window.XWordSources.LIBRARY_MAP[m.library];
-        mark.title = (libMeta ? (currentLang === 'zh' ? libMeta.zh : libMeta.en) : m.library) + ' · ' + m.category;
-        mark.textContent = text.slice(m.start, m.end);
-        frag.appendChild(mark);
-        stats.marks++;
+        if (doHighlight) {
+          if (m.start > cursor) frag.appendChild(document.createTextNode(text.slice(cursor, m.start)));
+          var mark = document.createElement('mark');
+          mark.className = 'xwr-mark xwr-mark--' + m.library;
+          mark.setAttribute('data-xwr-word', m.word);
+          mark.setAttribute('data-xwr-lib', m.library);
+          var libMeta = window.XWordSources && window.XWordSources.LIBRARY_MAP[m.library];
+          mark.title = (libMeta ? (currentLang === 'zh' ? libMeta.zh : libMeta.en) : m.library) + ' · ' + m.category;
+          mark.textContent = text.slice(m.start, m.end);
+          frag.appendChild(mark);
+          stats.marks++;
+        }
         allMatches.push({
           word: m.word,
           category: m.category,
@@ -280,17 +283,19 @@
           text: text
         });
       }
-      if (cursor < text.length) frag.appendChild(document.createTextNode(text.slice(cursor)));
-      try {
-        node.parentNode.replaceChild(frag, node);
-      } catch (e) { /* node may have been detached by page script */ }
+      if (doHighlight) {
+        if (cursor < text.length) frag.appendChild(document.createTextNode(text.slice(cursor)));
+        try {
+          node.parentNode.replaceChild(frag, node);
+        } catch (e) { /* node may have been detached by page script */ }
+      }
       stats.scannedChars += text.length;
     }
 
     stats.total = allMatches.length;
     summary = buildSummary(allMatches);
 
-    renderPanel(payload, summary, stats);
+    if (payload.showPanel) renderPanel(payload, summary, stats);
     chrome.runtime.sendMessage({ type: 'SCAN_RESULT_SUMMARY', total: stats.total }, function () {});
     return {
       ok: true,

@@ -23,6 +23,7 @@
     return n;
   }
   function libName(id) {
+    if (id === 'allowlist') return lang === 'zh' ? '白名单 / 豁免' : 'Allowlist';
     var meta = XWordSources.LIBRARY_MAP[id];
     return meta ? (lang === 'zh' ? meta.zh : meta.en) : id;
   }
@@ -54,7 +55,9 @@
     var last = state.lastSync && state.lastSync.at ? new Date(state.lastSync.at).toLocaleString() : t('neverSync');
     totalCard.appendChild(el('div', 'stat-sub', t('lastSync', { time: last })));
     box.appendChild(totalCard);
-    $('statsMeta').textContent = 'IndexedDB · v' + (state.seedVersion || '-');
+    $('statsMeta').textContent = 'IndexedDB · v' + (state.seedVersion || '-') +
+      ' · 白名单 ' + ((state.allowlist || []).length) + ' 条' +
+      ' · 内置替换建议 ' + Object.keys((state.replacements && state.replacements.exact) || {}).length + ' 条';
   }
 
   function renderReferences() {
@@ -123,6 +126,28 @@
     });
   }
 
+  function renderReplacements() {
+    var tbody = $('replacementRows');
+    tbody.textContent = '';
+    var map = state.customReplacements || {};
+    var keys = Object.keys(map).sort();
+    $('replacementMeta').textContent = t('wordsCount', { count: keys.length });
+    keys.forEach(function (word) {
+      var tr = document.createElement('tr');
+      tr.appendChild(el('td', '', word));
+      tr.appendChild(el('td', '', map[word]));
+      var act = el('td');
+      var del = el('button', 'btn tiny', t('delete'));
+      del.type = 'button';
+      del.addEventListener('click', function () {
+        send({ type: 'SET_REPLACEMENT', word: word, value: '' }).then(refreshState);
+      });
+      act.appendChild(del);
+      tr.appendChild(act);
+      tbody.appendChild(tr);
+    });
+  }
+
   function loadSources() {
     sources = (state.sources || []).slice();
     var tbody = $('sourceRows');
@@ -176,6 +201,7 @@
       renderStats();
       renderReferences();
       renderLibTabs();
+      renderReplacements();
       return loadWords();
     }).then(function () {
       if (!sources.length) renderSources();
@@ -237,13 +263,23 @@
       if (!file) return;
       file.text().then(function (text) {
         var format = /\.json$/i.test(file.name) ? 'json' : (/[,，;；]/.test(text) ? 'tokens' : 'lines');
-        var words = XWordSources.parseWords(text, format);
+        var words = XWordSources.parseWords(text, format).map(function (item) { return item.word; });
         return XWordDB.bulkAddWords(activeLib, words, '本地导入', 'custom').then(function () {
           alert(t('wordsCount', { count: words.length }));
           return loadWords();
         }).then(refreshState);
       }).catch(function (err) { alert(err.message || String(err)); });
       e.target.value = '';
+    });
+    $('addRepBtn').addEventListener('click', function () {
+      var word = $('repWord').value.trim();
+      var value = $('repValue').value.trim();
+      if (!word || !value) return;
+      send({ type: 'SET_REPLACEMENT', word: word, value: value }).then(function () {
+        $('repWord').value = '';
+        $('repValue').value = '';
+        return refreshState();
+      });
     });
     $('syncBtn').addEventListener('click', doSync);
     $('syncTopBtn').addEventListener('click', doSync);

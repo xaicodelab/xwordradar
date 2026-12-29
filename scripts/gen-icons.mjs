@@ -1,4 +1,5 @@
-// Generate XWordRadar PNG icons (radar motif) with zero external dependencies.
+// Generate XWordRadar PNG icons: multiple radar rings + sweep sector + central "T" for Text.
+// Pure Node.js (zlib + CRC32), 4x4 supersampling for crisp edges.
 import { deflateSync } from 'node:zlib';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -33,52 +34,118 @@ function chunk(type, data) {
   return Buffer.concat([len, body, crc]);
 }
 
+// Signed distance to rounded rectangle centered at (0,0)
+function sdRoundedRect(x, y, w, h, r) {
+  const qx = Math.abs(x) - w / 2 + r;
+  const qy = Math.abs(y) - h / 2 + r;
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+}
+
+const SWEEP_START = -Math.PI * 0.42; // ~ -76 deg
+const SWEEP_END = Math.PI * 0.08;    // ~ +14 deg
+
+// Three distinct hues: cyan radar rings, emerald sweep sector, amber "T" (Text).
+const RING = [56, 189, 248];   // #38bdf8
+const SWEEP = [52, 211, 153];  // #34d399
+const SWEEP_EDGE = [110, 231, 183]; // #6ee7b7
+const TEXT = [250, 204, 21];   // #facc15
+
+function sample(x, y, size) {
+  const half = size / 2;
+  const px = x - half;
+  const py = y - half;
+  const S = size;
+  const R = S * 0.44; // radar outer radius
+  const bgDist = sdRoundedRect(px, py, S * 0.96, S * 0.96, S * 0.22);
+  if (bgDist > 0.5) return [0, 0, 0, 0];
+
+  // Dark navy rounded-square background with gentle vertical gradient
+  const t = Math.max(0, Math.min(1, y / S));
+  let R_ = Math.round(12 + 18 * t);
+  let G_ = Math.round(22 + 22 * t);
+  let B_ = Math.round(42 + 28 * t);
+  let A = 255;
+
+  const dist = Math.hypot(px, py);
+  const norm = dist / R;
+  const angle = Math.atan2(py, px);
+  const stroke = Math.max(S * 0.026, 1.15);
+
+  const blend = (base, color, alpha) => [
+    Math.round(base[0] * (1 - alpha) + color[0] * alpha),
+    Math.round(base[1] * (1 - alpha) + color[1] * alpha),
+    Math.round(base[2] * (1 - alpha) + color[2] * alpha)
+  ];
+  let cur = [R_, G_, B_];
+
+  // Radar sweep sector (emerald translucent wedge) inside outer ring
+  if (norm < 0.94 && angle >= SWEEP_START && angle <= SWEEP_END) {
+    const grad = 0.32 + 0.24 * ((angle - SWEEP_START) / (SWEEP_END - SWEEP_START));
+    cur = blend(cur, SWEEP, grad);
+  }
+  // Bright leading edge of the sweep
+  if (norm < 0.92 && Math.abs(angle - SWEEP_END) < stroke / (dist + 1)) {
+    cur = SWEEP_EDGE;
+  }
+
+  // Multiple concentric radar rings (cyan)
+  const rings = [0.42, 0.70, 0.94];
+  for (const rr of rings) {
+    if (Math.abs(dist - R * rr) < stroke / 2) {
+      cur = blend(cur, RING, rr === 0.94 ? 0.95 : 0.85);
+    }
+  }
+
+  // Crosshair axes (subtle cyan)
+  if (norm > 0.34 && norm < 0.92 && (Math.abs(px) < stroke / 3 || Math.abs(py) < stroke / 3)) {
+    cur = blend(cur, RING, 0.35);
+  }
+
+  // Center disc with cyan border, containing bold amber "T" (Text)
+  const centerR = R * 0.33;
+  if (dist < centerR + stroke / 2) {
+    if (Math.abs(dist - centerR) < stroke / 2) {
+      cur = RING;
+    } else {
+      cur = [9, 18, 35];
+      // T glyph: horizontal bar + vertical stem
+      const barY = -centerR * 0.30;
+      const barHalfH = centerR * 0.22;
+      const barHalfW = centerR * 0.68;
+      const stemHalfW = centerR * 0.22;
+      const stemTop = barY - barHalfH;
+      const stemBottom = centerR * 0.62;
+      const inBar = Math.abs(py - barY) < barHalfH && Math.abs(px) < barHalfW;
+      const inStem = Math.abs(px) < stemHalfW && py >= stemTop && py < stemBottom;
+      if (inBar || inStem) cur = TEXT;
+    }
+  }
+  [R_, G_, B_] = cur;
+  return [R_, G_, B_, A];
+}
+
 function renderIcon(size) {
   const raw = Buffer.alloc(size * (size * 4 + 1));
-  const cx = size / 2;
-  const cy = size / 2;
-  const r = size * 0.46;
+  const SS = 4;
   for (let y = 0; y < size; y++) {
     const rowStart = y * (size * 4 + 1);
-    raw[rowStart] = 0; // filter none
+    raw[rowStart] = 0;
     for (let x = 0; x < size; x++) {
-      const dx = x + 0.5 - cx;
-      const dy = y + 0.5 - cy;
-      const dist = Math.hypot(dx, dy);
-      const norm = dist / r;
-      let R = 15, G = 23, B = 42, A = 255;
-      if (norm <= 1) {
-        // Dark navy gradient disc
-        R = Math.round(18 + 16 * (y / size));
-        G = Math.round(30 + 20 * (y / size));
-        B = Math.round(54 + 24 * (y / size));
-        const ring1 = Math.abs(norm - 0.34) < 0.045;
-        const ring2 = Math.abs(norm - 0.68) < 0.045;
-        const border = Math.abs(norm - 0.96) < 0.045;
-        // Diagonal radar sweep
-        const angle = Math.atan2(dy, dx);
-        const sweep = angle > -0.75 && angle < 0.15;
-        if (sweep && norm < 0.94) {
-          R += 6; G += 34; B += 46;
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let sy = 0; sy < SS; sy++) {
+        for (let sx = 0; sx < SS; sx++) {
+          const c = sample(x + (sx + 0.5) / SS, y + (sy + 0.5) / SS, size);
+          r += c[0] * c[3]; g += c[1] * c[3]; b += c[2] * c[3]; a += c[3];
         }
-        if (ring1 || ring2 || border) {
-          R = 56; G = 189; B = 248;
-          A = border ? 235 : 215;
-        }
-        // Central glowing dot
-        if (norm < 0.14) {
-          R = 56; G = 189; B = 248; A = 255;
-        }
-        // Target blip
-        const bx = cx + r * 0.42, by = cy - r * 0.38;
-        if (Math.hypot(x + 0.5 - bx, y + 0.5 - by) < size * 0.055) {
-          R = 244; G = 63; B = 94; A = 255;
-        }
-      } else {
-        A = 0;
       }
+      const n = SS * SS;
       const p = rowStart + 1 + x * 4;
-      raw[p] = R; raw[p + 1] = G; raw[p + 2] = B; raw[p + 3] = A;
+      if (a > 0) {
+        raw[p] = Math.round(r / a);
+        raw[p + 1] = Math.round(g / a);
+        raw[p + 2] = Math.round(b / a);
+        raw[p + 3] = Math.round(a / n);
+      }
     }
   }
   const ihdr = Buffer.alloc(13);

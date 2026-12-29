@@ -9,7 +9,12 @@
     "《网络信息内容生态治理规定》（国家网信办令第5号）第六、七条（非涉政部分）",
     "《金融产品网络营销管理办法》（2026-09-30施行）",
     "2025-2026 各地市场监管部门广告合规提示与公开违禁词汇总（甘孜州、黄石市、沈阳市、四川省等）",
-    "开源词库 ffinly/sensitive-stop-words、konsheng/Sensitive-lexicon（非涉政合规子集）"
+    "开源词库 ffinly/sensitive-stop-words、konsheng/Sensitive-lexicon（非涉政合规子集）",
+    "houbb/sensitive-word（DFA 敏感词引擎与自定义替换策略参考）",
+    "houbb/sensitive-word-data（6W+ 敏感词字典、标签与白名单）",
+    "konsheng/Sensitive-lexicon（MIT 分类敏感词库）",
+    "open-moderation-lexicon（npm，2026.07.29 结构化词库 17,689 默认词条，安全分类子集）",
+    "mintsuite-lab/cn-ad-compliance-checker（MIT，2026 规则集与替换建议）"
   ],
   "libraries": {
     "banned": {

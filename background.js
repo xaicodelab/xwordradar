@@ -6,9 +6,19 @@
     importScripts('data/sources.js', 'lib/db.js', 'lib/i18n.js');
   }
 
+  var curatedReplacementsPromise = null;
+  function getCuratedReplacements() {
+    if (!curatedReplacementsPromise) {
+      curatedReplacementsPromise = fetch(chrome.runtime.getURL('data/replacements.json'))
+        .then(function (res) { return res.ok ? res.json() : {}; })
+        .catch(function () { return {}; });
+    }
+    return curatedReplacementsPromise;
+  }
+
   function syncOneSource(source) {
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    var timer = controller ? setTimeout(function () { controller.abort(); }, 12000) : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, 15000) : null;
     var options = { cache: 'no-store' };
     if (controller) options.signal = controller.signal;
 
@@ -16,8 +26,14 @@
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return res.text();
     }).then(function (text) {
-      var format = source.format || 'lines';
-      var words = XWordSources.parseWords(text, format, source.sections);
+      if (source.library === 'allowlist') {
+        var allow = XWordSources.parseAllowlist(text);
+        if (!allow.length) throw new Error('No usable allowlist entries');
+        return XWordDB.setSetting('allowlist', allow).then(function () {
+          return { id: source.id, name: source.name, library: 'allowlist', ok: true, count: allow.length };
+        });
+      }
+      var words = XWordSources.parseWords(text, source.format || 'lines', source);
       if (!words.length) throw new Error('No usable terms parsed');
       return XWordDB.clearRemoteBySource(source.id).then(function () {
         return XWordDB.replaceRemoteWords(source.library, source.id, words, source.category || '在线同步');
@@ -61,7 +77,10 @@
         XWordDB.getMeta('seedVersion'),
         XWordDB.getMeta('sources'),
         XWordDB.getSetting('localeMode', 'auto'),
-        XWordI18n.detectLanguage()
+        XWordI18n.detectLanguage(),
+        XWordDB.getSetting('allowlist', []),
+        XWordDB.getSetting('customReplacements', {}),
+        getCuratedReplacements()
       ]);
     }).then(function (data) {
       return {
@@ -73,7 +92,10 @@
         seedVersion: data[5],
         seedSources: data[6],
         localeMode: data[7],
-        detectedLanguage: data[8]
+        detectedLanguage: data[8],
+        allowlist: data[9],
+        customReplacements: data[10],
+        replacements: data[11]
       };
     });
   }
@@ -84,26 +106,34 @@
       : ['banned', 'sensitive', 'extreme'];
 
     return XWordDB.initAndSeed(false)
-      .then(function () { return XWordDB.getWords(libs); })
-      .then(function (wordsByLib) {
-        return chrome.scripting.insertCSS({ target: { tabId: tabId }, files: ['highlight.css'] })
-          .catch(function () { /* CSS may already be present */ })
-          .then(function () {
-            return chrome.scripting.executeScript({
-              target: { tabId: tabId },
-              files: ['data/sources.js', 'lib/matcher.js', 'content.js']
-            });
-          })
-          .then(function () {
-            return chrome.tabs.sendMessage(tabId, {
-              type: 'SCAN',
-              payload: {
-                libraries: libs,
-                lang: payload.lang === 'zh' ? 'zh' : 'en',
-                wordsByLib: wordsByLib
-              }
-            });
+      .then(function () {
+        return Promise.all([XWordDB.getWords(libs), XWordDB.getSetting('allowlist', [])]);
+      })
+      .then(function (values) {
+        var wordsByLib = values[0];
+        var allowlist = values[1] || [];
+        var needsStyle = payload.highlight !== false;
+        var inject = needsStyle
+          ? chrome.scripting.insertCSS({ target: { tabId: tabId }, files: ['highlight.css'] }).catch(function () {})
+          : Promise.resolve();
+        return inject.then(function () {
+          return chrome.scripting.executeScript({
+            target: { tabId: tabId },
+            files: ['data/sources.js', 'lib/matcher.js', 'content.js']
           });
+        }).then(function () {
+          return chrome.tabs.sendMessage(tabId, {
+            type: 'SCAN',
+            payload: {
+              libraries: libs,
+              lang: payload.lang === 'zh' ? 'zh' : 'en',
+              wordsByLib: wordsByLib,
+              allowlist: allowlist,
+              highlight: payload.highlight !== false,
+              showPanel: !!payload.showPanel
+            }
+          });
+        });
       })
       .catch(function (err) {
         return {
@@ -126,16 +156,48 @@
     } catch (e) { /* ignore */ }
   }
 
-  chrome.runtime.onInstalled.addListener(function () {
-    XWordDB.initAndSeed(true).catch(function (err) {
-      console.error('[XWordRadar] Seeding failed', err);
+  function mergeDefaultSources() {
+    return XWordDB.getSetting('sources', null).then(function (stored) {
+      if (!Array.isArray(stored)) {
+        return XWordDB.setSetting('sources', XWordSources.DEFAULT_SOURCES);
+      }
+      var byId = Object.create(null);
+      stored.forEach(function (s) { if (s && s.id) byId[s.id] = s; });
+      var merged = XWordSources.DEFAULT_SOURCES.map(function (def) {
+        var old = byId[def.id];
+        delete byId[def.id];
+        if (!old) return def;
+        return Object.assign({}, def, {
+          enabled: typeof old.enabled === 'boolean' ? old.enabled : def.enabled,
+          url: old.url || def.url
+        });
+      });
+      Object.keys(byId).forEach(function (id) { merged.push(byId[id]); });
+      return XWordDB.setSetting('sources', merged);
     });
+  }
+
+  // Auto-sync online lexicons on install, and refresh at most once per 24h on startup.
+  function autoSyncIfDue(force) {
+    return XWordDB.initAndSeed(!!force)
+      .then(mergeDefaultSources)
+      .then(function () { return XWordDB.getSetting('lastSync', null); })
+      .then(function (last) {
+        var stale = !last || !last.at || (Date.now() - last.at) > 24 * 60 * 60 * 1000;
+        if (!stale) return null;
+        return syncSources();
+      }).catch(function (err) {
+        console.warn('[XWordRadar] Auto sync skipped:', err && err.message ? err.message : err);
+        return null;
+      });
+  }
+
+  chrome.runtime.onInstalled.addListener(function () {
+    autoSyncIfDue(true);
   });
 
   chrome.runtime.onStartup.addListener(function () {
-    XWordDB.initAndSeed(false).catch(function (err) {
-      console.error('[XWordRadar] Init failed', err);
-    });
+    autoSyncIfDue(false);
   });
 
   chrome.runtime.onMessage.addListener(function (message, sender, respond) {
@@ -152,6 +214,16 @@
         return true;
       case 'SET_SETTING':
         XWordDB.setSetting(message.key, message.value).then(respond).catch(function (e) { respond({ error: String(e) }); });
+        return true;
+      case 'SET_REPLACEMENT':
+        XWordDB.getSetting('customReplacements', {}).then(function (map) {
+          var next = Object.assign({}, map || {});
+          var word = String(message.word || '').trim();
+          if (!word) delete next[word];
+          else if (message.value) next[word] = String(message.value).trim();
+          else delete next[word];
+          return XWordDB.setSetting('customReplacements', next).then(function () { return next; });
+        }).then(respond).catch(function (e) { respond({ error: String(e) }); });
         return true;
       case 'SYNC_SOURCES':
         syncSources().then(respond).catch(function (e) { respond({ error: String(e) }); });

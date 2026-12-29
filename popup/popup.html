@@ -9,9 +9,7 @@
 <body>
   <header class="header">
     <div class="brand">
-      <div class="brand-icon" aria-hidden="true">
-        <span class="radar-ring"></span><span class="radar-dot"></span>
-      </div>
+      <img class="brand-icon" src="../icons/icon48.png" alt="">
       <div>
         <div class="brand-name">XWordRadar</div>
         <div class="brand-sub" data-i18n="tagline">违禁词 · 敏感词 · 极限词 本地检测</div>
@@ -19,6 +17,11 @@
     </div>
     <button id="optionsBtn" class="icon-btn" title="Manage Dictionaries" aria-label="Options">⚙</button>
   </header>
+
+  <div id="firstRunBanner" class="banner" hidden>
+    <span id="bannerText" class="banner-text"></span>
+    <button id="bannerSyncBtn" class="banner-btn" type="button"></button>
+  </div>
 
   <div class="tabs" role="tablist">
     <button class="tab active" data-tab="page" id="tabPage" type="button">页面检测</button>
@@ -28,21 +31,25 @@
   <main class="main">
     <section id="pagePane">
       <div class="section-label" data-i18n="selectLibraries">检测词库（可多选）</div>
-      <div id="libraryList" class="library-list"></div>
+      <div id="libraryList" class="library-grid"></div>
 
+      <label class="inline-check"><input id="highlightCheck" type="checkbox"><span data-i18n="highlightPage">在页面高亮命中词</span></label>
       <button id="scanBtn" class="primary-btn" type="button">开始检测</button>
       <div id="statusBox" class="status-box" hidden></div>
 
       <div class="section-head">
         <span class="section-label" data-i18n="results">检测结果</span>
-        <span id="resultMeta" class="result-meta"></span>
+        <div class="head-actions">
+          <span id="resultMeta" class="result-meta"></span>
+          <button id="copyReportBtn" class="link-btn" type="button" data-i18n="copyReport">复制结果</button>
+        </div>
       </div>
       <div id="results" class="results"></div>
     </section>
 
     <section id="textPane" hidden>
       <div class="section-label" data-i18n="textCheck">文本快速检测</div>
-      <textarea id="textInput" rows="7" data-i18n-placeholder="textPlaceholder" placeholder="在此粘贴需要检测的文案…"></textarea>
+      <textarea id="textInput" rows="5" data-i18n-placeholder="textPlaceholder" placeholder="在此粘贴需要检测的文案…"></textarea>
       <button id="textScanBtn" class="primary-btn" type="button">检测文本</button>
       <div class="section-head">
         <span class="section-label" data-i18n="results">检测结果</span>
@@ -57,8 +64,11 @@
       <span id="syncStatus" class="sync-status"></span>
       <button id="syncBtn" class="secondary-btn" type="button">在线更新词库</button>
     </div>
-    <details class="disclaimer" open>
-      <summary data-i18n="disclaimerTitle">免责声明</summary>
+    <details class="disclaimer">
+      <summary>
+        <span data-i18n="disclaimerTitle">免责声明</span>
+        <span class="disclaimer-brief" data-i18n="disclaimerBrief">数据可能非最新，请自行核验，勿完全依赖插件</span>
+      </summary>
       <p data-i18n="disclaimer"></p>
     </details>
   </footer>
