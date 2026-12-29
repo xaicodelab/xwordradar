@@ -1,0 +1,33 @@
+/* XWordRadar in-page highlight styles (isolated class prefix). */
+mark.xwr-mark {
+  border-radius: 3px;
+  padding: 0 2px;
+  margin: 0;
+  background: rgba(225, 29, 72, 0.18);
+  color: inherit;
+  border-bottom: 2px solid #e11d48;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  cursor: help;
+  transition: background-color 0.15s ease;
+}
+mark.xwr-mark--banned {
+  background: rgba(225, 29, 72, 0.18);
+  border-bottom-color: #e11d48;
+}
+mark.xwr-mark--sensitive {
+  background: rgba(217, 119, 6, 0.20);
+  border-bottom-color: #d97706;
+}
+mark.xwr-mark--extreme {
+  background: rgba(124, 58, 237, 0.18);
+  border-bottom-color: #7c3aed;
+}
+mark.xwr-mark:hover {
+  background: rgba(225, 29, 72, 0.34);
+}
+mark.xwr-mark.xwr-flash {
+  outline: 2px solid #0ea5e9;
+  outline-offset: 2px;
+  background: rgba(14, 165, 233, 0.35);
+}

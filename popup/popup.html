@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>XWordRadar</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="header">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <span class="radar-ring"></span><span class="radar-dot"></span>
+      </div>
+      <div>
+        <div class="brand-name">XWordRadar</div>
+        <div class="brand-sub" data-i18n="tagline">违禁词 · 敏感词 · 极限词 本地检测</div>
+      </div>
+    </div>
+    <button id="optionsBtn" class="icon-btn" title="Manage Dictionaries" aria-label="Options">⚙</button>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button class="tab active" data-tab="page" id="tabPage" type="button">页面检测</button>
+    <button class="tab" data-tab="text" id="tabText" type="button">文本检测</button>
+  </div>
+
+  <main class="main">
+    <section id="pagePane">
+      <div class="section-label" data-i18n="selectLibraries">检测词库（可多选）</div>
+      <div id="libraryList" class="library-list"></div>
+
+      <button id="scanBtn" class="primary-btn" type="button">开始检测</button>
+      <div id="statusBox" class="status-box" hidden></div>
+
+      <div class="section-head">
+        <span class="section-label" data-i18n="results">检测结果</span>
+        <span id="resultMeta" class="result-meta"></span>
+      </div>
+      <div id="results" class="results"></div>
+    </section>
+
+    <section id="textPane" hidden>
+      <div class="section-label" data-i18n="textCheck">文本快速检测</div>
+      <textarea id="textInput" rows="7" data-i18n-placeholder="textPlaceholder" placeholder="在此粘贴需要检测的文案…"></textarea>
+      <button id="textScanBtn" class="primary-btn" type="button">检测文本</button>
+      <div class="section-head">
+        <span class="section-label" data-i18n="results">检测结果</span>
+        <span id="textResultMeta" class="result-meta"></span>
+      </div>
+      <div id="textResults" class="results"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="sync-row">
+      <span id="syncStatus" class="sync-status"></span>
+      <button id="syncBtn" class="secondary-btn" type="button">在线更新词库</button>
+    </div>
+    <details class="disclaimer" open>
+      <summary data-i18n="disclaimerTitle">免责声明</summary>
+      <p data-i18n="disclaimer"></p>
+    </details>
+  </footer>
+
+  <script src="../data/sources.js"></script>
+  <script src="../lib/matcher.js"></script>
+  <script src="../lib/i18n.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

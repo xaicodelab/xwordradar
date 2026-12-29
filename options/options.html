@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>XWordRadar · Manage Dictionaries</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true"><span></span></div>
+        <div>
+          <h1>XWordRadar</h1>
+          <p data-i18n="tagline">违禁词 · 敏感词 · 极限词 本地检测</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <label class="lang-select">
+          <span data-i18n="languageMode">界面语言</span>
+          <select id="localeSelect">
+            <option value="auto" data-i18n="auto">跟随浏览器（无法识别时用英文）</option>
+            <option value="zh">中文</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+        <button id="syncTopBtn" class="btn primary" type="button" data-i18n="syncNow">在线更新词库</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="notice" role="note">
+      <strong data-i18n="disclaimerTitle">免责声明</strong>
+      <p data-i18n="disclaimer"></p>
+    </section>
+
+    <section class="stats" id="stats"></section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>词库管理 / Dictionary Manager</h2>
+        <span class="hint" id="statsMeta"></span>
+      </div>
+      <div class="lib-tabs" id="libTabs"></div>
+      <div class="controls">
+        <input id="wordSearch" type="search" placeholder="搜索词条 / Search terms">
+        <input id="newWord" type="text" placeholder="新增词条 / Add term">
+        <input id="newCategory" type="text" placeholder="分类 / Category (optional)">
+        <button id="addWordBtn" class="btn primary" type="button" data-i18n="addWord">添加词条</button>
+        <label class="btn file-btn">
+          <span data-i18n="importFile">导入本地词表</span>
+          <input id="importFile" type="file" accept=".txt,.csv,.json,text/plain,application/json" hidden>
+        </label>
+        <button id="resetLibBtn" class="btn danger-outline" type="button" data-i18n="reset">恢复内置词库</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>词条 / Term</th><th>分类 / Category</th><th>来源 / Origin</th><th></th></tr></thead>
+          <tbody id="wordRows"></tbody>
+        </table>
+      </div>
+      <div class="table-foot" id="tableFoot"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>在线词源 / Online Sources</h2>
+        <button id="syncBtn" class="btn primary" type="button" data-i18n="syncNow">在线更新词库</button>
+      </div>
+      <p class="hint block">插件安装时已内置基于 2026 年公开法规、监管提示与开源词库整理的本地词表；点击下方按钮可从以下公开地址拉取最新词表，并按词库分别存入浏览器 IndexedDB。也可添加自定义 txt / csv / json 词表地址。</p>
+      <div id="syncLog" class="sync-log" hidden></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th></th><th>名称 / Name</th><th>目标词库</th><th>格式</th><th>URL</th><th></th></tr></thead>
+          <tbody id="sourceRows"></tbody>
+        </table>
+      </div>
+      <div class="add-source">
+        <input id="srcName" type="text" placeholder="来源名称 / Source name">
+        <select id="srcLibrary">
+          <option value="banned">违禁词 / Prohibited</option>
+          <option value="sensitive">敏感词 / Sensitive</option>
+          <option value="extreme">极限词 / Superlative</option>
+        </select>
+        <select id="srcFormat">
+          <option value="lines">按行 (txt)</option>
+          <option value="tokens">分隔符 (csv/txt)</option>
+          <option value="json">JSON</option>
+          <option value="markdown-sections">Markdown 小节</option>
+        </select>
+        <input id="srcCategory" type="text" placeholder="分类 / Category">
+        <input id="srcUrl" type="url" placeholder="https://... (词表直链)">
+        <button id="addSourceBtn" class="btn primary" type="button">添加 / Add</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2 data-i18n="sourceInfo">词库来源与版本</h2></div>
+      <ul id="referenceList" class="references"></ul>
+    </section>
+  </main>
+
+  <script src="../data/sources.js"></script>
+  <script src="../lib/db.js"></script>
+  <script src="../lib/matcher.js"></script>
+  <script src="../lib/i18n.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>
